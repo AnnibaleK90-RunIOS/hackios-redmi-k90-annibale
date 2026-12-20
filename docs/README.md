@@ -5,6 +5,7 @@
 ## 1. 当前进展、任务与决策
 
 - [更新日志与升级说明](../CHANGELOG.md)：按版本查看改动、下载发布包，按已安装的版本选择升级步骤。
+- [v0.3.4 发布记录（2026-12-20）](progress/2026-12-20-release-v0.3.4.md)：锁屏密码、蓝牙、基带、录屏与游戏渲染的验证范围，发布包构建和合成校验。
 - [v0.3.3 发布记录（2026-12-16）](progress/2026-12-16-release-v0.3.3.md)：亮度跳变、PiliPlus 播放和照片墙纸修复，发布包校验与 120 Hz 手势复测。
 - [K90 Apple ID / iCloud / APNs / App Store 移植（2026-12-21）](progress/2026-12-21-k90-apple-services.md)：NX v76 用户态身份与 FairPlay 接入、阶段开关、APFS FPFS 离线语义与合成凭据导入记录。
 - [NX789J Apple 服务源码来源](../hackios-xnu-userland/userland/src/nx789j/SOURCE.md)：迁入的 Anisette、Store 与 FairPlay 用户态源码来源与改动说明。
