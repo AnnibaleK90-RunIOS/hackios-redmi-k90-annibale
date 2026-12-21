@@ -23,6 +23,9 @@
 - [系统后续事项](plan/2026-11-12-system-followup.md)：早期系统批次的执行安排。
 - [性能与原生硬件对齐改造方案（2026-11-14）](plan/2026-11-14-performance-and-native-alignment-plan.md)：全仓 18 项过渡方案与性能瓶颈的具体架构设计和分批切分。
 - [架构总览](plan/architecture.md)：代码分层、接口与职责。
+- [按 NX789J 方式落地 K90 GPU 栈（2026-12-19）](plan/2026-12-19-gpu-nx789j-align.md)：四层模型、内核/IOKit/Turnip/Metal 契约、步骤与判据。
+- [按 NX789J 方式落地 K90 基带栈（2026-12-19）](plan/2026-12-19-baseband-nx789j-align.md)：MPSS、ABP 通道、QMUX↔QRTR 桥、IPA 数据面与用户态补丁。
+- [K90 双卡（NX 桥）实现记录（2026-12-21）](analysis/2026-12-21-k90-dualsim-nx789j.md)：卡2 数据、VoLTE、IMS 短信的定位、实现步骤、问题与补丁。
 - [路线图](plan/2026-10-26-roadmap.md)：系统与图形路线选择、约束和验收目标。
 - [11-05 用户确认的方向](plan/2026-11-05-next-work.md)：原始要求与后续结果入口。
 - [相机设计与硬件资源](plan/camera-plan.md)：早期设计依据，当前结果与待办由文内链接维护。
