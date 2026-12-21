@@ -194,9 +194,9 @@ def kernel_top(path):
 
 
 # The loader places the helper root immediately after the kernel. Both must end below the resident
-# boot image at 128 MiB (xnuloader: RESIDENT_RD_OFFSET).
+# root image at 256 MiB (xnuloader: RESIDENT_RD_OFFSET).
 page = 0x4000
-room = 0x08000000 - (kernel_top(kernel) + page - 1) // page * page
+room = 0x10000000 - (kernel_top(kernel) + page - 1) // page * page
 assert (ramdisk.stat().st_size + page - 1) // page * page <= room, (
     f"{ramdisk} is {ramdisk.stat().st_size} bytes and only {room} fit between the kernel and the resident image")
 default_boot = Path("hackios-xnu-kernel/userland/flashboot.apfs")

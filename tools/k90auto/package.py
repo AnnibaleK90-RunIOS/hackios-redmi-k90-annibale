@@ -153,7 +153,9 @@ STATUSBAR_PROCESSES = os.environ.get("STATUSBAR", DEFAULT_GUI_INJECT).split()
 # POSTER_METAL=0: it draws the wallpaper with its own Metal shaders (default.metallib in its bundle),
 # and without a device the wallpaper window hosts its context empty. It is an ExtensionKit service
 # with no launchd job, so the inserted library is the whole switch (sb_metal_registration_sequence.inc).
-POSTER_METAL = os.environ.get("POSTER_METAL", "1") == "1"
+# Legacy AnnibaleMetal/AIR and sbmetal-experiment injection are disabled; RedwoodMetal is selected
+# globally by the kernel's metal=1/metal_native=1 properties.
+POSTER_METAL = False
 # TOUCH_LAT=1 inserts libannibale.dylib (userland/src/inject/inject.c) into backboardd for its run loop
 # probe, which also needs the boot-arg touch_lat=1. Its window server and brightness hooks check iOS 16.5
 # (20F66) addresses and find other code there on 23G90, so on iOS 26 they install nothing; its touch
@@ -163,9 +165,9 @@ SB26_EXTRA = os.environ.get("SB26_EXTRA", "").split()
 # The per-executable environment is read by inject_app.c or inject_posterboard.c.
 EXT_ENV = extension_environment(os.environ)
 INJECT = (
-    "/annibale/lib/libannibale-sbmetal-experiment.dylib SpringBoard backboardd" +
-    (" iconservicesagent" if os.environ.get("ICON_METAL", "1") == "1" else "") +
-    (" MercuryPosterExtension" if POSTER_METAL else "") + "\n" +
+    # Legacy AnnibaleMetal/AIR and sbmetal-experiment injection disabled:
+    # "/annibale/lib/libannibale-sbmetal-experiment.dylib SpringBoard backboardd iconservicesagent MercuryPosterExtension\n"
+    "/annibale/lib/libannibale-metalcopyfix.dylib MercuryPosterExtension\n" +
     ("/annibale/lib/libannibale.dylib backboardd\n" if TOUCH_LAT else "") +
     "/annibale/lib/libannibale-sb26.dylib SpringBoard PosterBoard MercuryPosterExtension WidgetRenderer_Default SharingUIService Preferences lsd wifid" + (" " + " ".join(SB26_EXTRA) if SB26_EXTRA else "") + "\n" +
     "/annibale/lib/libannibale-media.dylib cameracaptured mediaserverd deferredmediad\n"
@@ -199,7 +201,7 @@ ORIENTD_JOB = "com.annibale.orientd.plist"
 # Settings showed grey squares. ICON_METAL=1, the default, gives it the same registration as
 # backboardd; the GPU stop that kept it off in lock2cpu4 (2026-10-30) has not recurred since render47.
 # ICON_METAL=0 leaves iconservicesagent in software.
-ICON_METAL = os.environ.get("ICON_METAL", "1") == "1"
+ICON_METAL = False  # legacy sbmetal-experiment injection disabled
 # backboardd draws only the dirty regions of a frame by default (DIRTY_REGIONS=1); DIRTY_REGIONS=0 sets
 # CA_DISABLE_DIRTY_REGIONS=1 to draw every frame whole for comparison.
 DIRTY_REGIONS = os.environ.get("DIRTY_REGIONS", "1") == "1"
@@ -238,6 +240,7 @@ EXTRA_JOBS = ["com.apple.chronod.plist", "com.apple.PosterBoard.plist",
               "com.apple.biomed.plist", "com.apple.ReportCrash.plist", "com.apple.linkd.plist",
               "com.apple.contextstored.plist", "com.apple.dasd.plist",
               "com.apple.appprotectiond.plist", ORIENTD_JOB]
+EXTRA_JOBS.append("com.redwood.metal-primer.plist")
 # biomed is the only one here Apple ships without RunAtLoad, and that is how it has to stay: it
 # serves com.apple.biome.access.user, and launchd starts it when chronod first opens a Biome stream.
 # Forcing RunAtLoad on it would start a second copy of Apple's scheduling while the desktop is still
@@ -538,7 +541,7 @@ def add_switch(root):
     for relative, key in targets:
         job_path = root / relative
         job = plistlib.loads(job_path.read_bytes())
-        job.setdefault("EnvironmentVariables", {})["ANNIBALE_SB_METAL"] = "1"
+        # ANNIBALE_SB_METAL is legacy sbmetal-experiment wiring; RedwoodMetal needs no switch.
         if relative == JOB:
             if DIRTY_REGIONS:
                 job["EnvironmentVariables"].pop("CA_DISABLE_DIRTY_REGIONS", None)
@@ -731,10 +734,6 @@ def main():
         f"{BASE} is not staged for iOS 26: run `IOS=../ios26 COMPILE_ONLY=1 bash build.sh` in "
         f"hackios-xnu-kernel/userland first")
 
-    shim = OUT / "libannibale-sbmetal-experiment.dylib"
-    driver = OUT / "libannibalemetal.dylib"
-    driver_bundle = OUT / "AnnibaleMetal"
-    air = OUT / "libannibaleair.dylib"
     sb26 = OUT / "libannibale-sb26.dylib"
     userland = OUT / "libannibale.dylib"
     media = OUT / "libannibale-media.dylib"
@@ -746,36 +745,8 @@ def main():
     app = OUT / "libannibale-app.dylib"
     input26 = OUT / "input26-obj/input26-service"
     annsh, orientd = input26.with_name("annsh"), input26.with_name("orientd")
-    assert air.is_file(), (f"{air} is missing; tools/k90auto/build-air.py writes it and signs it, "
-                           "and ninja alone does not")
-    assert AIR_RECORD.is_file(), "AIR build record is missing; run tools/k90auto/build-air.py"
-    record = json.loads(AIR_RECORD.read_text())
-    got = sha(air)
-    assert got == record["library_sha256"], (
-        f"the AIR library here is {got[:16]}, but the last build-air.py run made "
-        f"{record['library_sha256'][:16]}; run tools/k90auto/build-air.py")
-    assert sha(SRC_ROOT / "tools/userland-driver/air_metal_reflection.h") == record.get(
-        "tree_sha256:air_metal_reflection.h"), (
-        "driver reflection ABI differs from the AIR build; run tools/k90auto/build-air.py")
-    air_source = record.get("source_sha256:air_metal.c")
-    # Record every copied source and build-tree digest for the library used by this image.
-    air_sources = {key: value for key, value in record.items()
-                   if str(key).startswith(("source_sha256:", "tree_sha256:"))}
-    # The ninja build leaves the library unsigned, and dyld refuses it: the image then boots,
-    # composits on the CPU and records plausible frame times with no GPU submission at all.
-    signed = subprocess.run(["/usr/bin/codesign", "-dv", str(air)], capture_output=True, text=True)
-    assert "Signature=adhoc" in signed.stderr, (
-        f"{air} is not signed adhoc, and dyld will refuse it. The file to pack is "
-        "out/ios26-resume/bbmetal-device/libannibaleair.dylib, which build-air.py signs with "
-        "codesign --force --sign -; the copy ninja leaves under "
-        "out/ios26-resume/mesa-arm64e/build/src/gallium/drivers/freedreno/ is unsigned by "
-        "construction, so it can never pass this check. Run tools/k90auto/build-air.py")
-    commands = {"shim": build(SHIM_SOURCES, "/annibale/lib/libannibale-sbmetal-experiment.dylib",
-                              SHIM_FLAGS, shim),
-                "driver": build(DRIVER_SOURCES, "/annibale/lib/libannibalemetal.dylib",
-                                DRIVER_FLAGS, driver),
-                "driver_bundle": build(DRIVER_SOURCES, "", BUNDLE_FLAGS, driver_bundle, dynamic=False),
-                "sb26": build(SB26_SOURCES, "/annibale/lib/libannibale-sb26.dylib", SB26_FLAGS, sb26),
+    commands = {
+        "sb26": build(SB26_SOURCES, "/annibale/lib/libannibale-sb26.dylib", SB26_FLAGS, sb26),
                 "userland": build(USERLAND_SOURCES, "/annibale/lib/libannibale.dylib", USERLAND_FLAGS, userland),
                 "media": build(MEDIA_SOURCES, "/annibale/lib/libannibale-media.dylib", MEDIA_FLAGS, media),
                 "vt": package_video.build_vt(build, sha, vt),
@@ -811,7 +782,7 @@ def main():
     if PROBE:
         commands["probe"] = build(PROBE_SOURCES, "", PROBE_FLAGS, probe, dynamic=False)
     sources = {name: sha(SRC_ROOT / name)
-               for name in [*SHIM_SOURCES, *DRIVER_SOURCES, *DRIVER_INCLUDES, *SB26_SOURCES,
+               for name in [*SB26_SOURCES,
                             *(p.source for p in LOG_PROBES), *(h for p in LOG_PROBES for h in p.includes),
                             *(AX_SOURCES if AX_PROCESSES else []),
                             *(STATUSBAR_SOURCES if STATUSBAR_PROCESSES else []),
@@ -819,8 +790,6 @@ def main():
                             *(BLUETOOL_SOURCES if BLUETOOTH else []), *(["userland/mkcommcenter.py"] if BB_PATCH_COMM_CENTER else []),
                             "userland/src/inject/inject_sb26_airdrop.inc",
                             "userland/src/inject/inject_sb26_loc.inc", "userland/src/inject/inject_sb26_layers_extra.inc",
-                            "userland/src/inject/sb_metal_registration_sequence.inc",
-                            "userland/src/inject/sb_metal_compression_policy.inc",
                             "userland/src/inject/inject_media.c",
                             "userland/src/services/camera_device.c",
                             "userland/src/services/camera_device_native.inc",
@@ -836,8 +805,7 @@ def main():
                             "userland/src/tests/record_test.c",
                             *package_video.SOURCES, *package_video.HEADERS, "userland/src/inject/vcphevc_register.inc", *VDEC_TEST_SOURCES,
                             *VPLAY_TEST_SOURCES, *VCOMB_TEST_SOURCES,
-                            *REFLECTION_TEST_SOURCES, "tools/mesa/air/air_metal.c", "tools/mesa/air/air_to_nir.c",
-                            "tools/mesa/air/air_metal_yuv.h", "tools/mesa/air/air_metal_yuv.inc",
+                            *REFLECTION_TEST_SOURCES,
                             *(PROBE_SOURCES if PROBE else [])]}
     # The probe goes first, not last. init runs a job file one line at a time and waits for each, so a
     # probe line appended after a few minutes of gestures only starts when the gestures are over: on
@@ -899,15 +867,7 @@ def main():
         assert required in skeleton.read_text(), (
             f"the packed etc/var.skel has no line for {required}: init will not create that "
             f"directory and the round cannot test anything that needs it")
-    shutil.copy2(shim, dest / "lib/libannibale-sbmetal-experiment.dylib")
-    shutil.copy2(driver, dest / "lib/libannibalemetal.dylib")
-    (dest / "lib/AnnibaleMetal.bundle").mkdir(exist_ok=True)
-    shutil.copy2(driver_bundle, dest / "lib/AnnibaleMetal.bundle/AnnibaleMetal")
-    # What lands in the image has to be the library that was just built: on 2026-10-29 a pack left
-    # 9d66dd36… in the root while the staging copy was d296b5a4…, and nothing noticed.
-    assert sha(dest / "lib/libannibalemetal.dylib") == sha(driver), \
-        "the driver in the image is not the one this pack built"
-    shutil.copy2(air, dest / "lib/libannibaleair.dylib")
+    # Legacy AnnibaleMetal/AIR and sbmetal-experiment are intentionally not staged into the image.
     shutil.copy2(sb26, dest / "lib/libannibale-sb26.dylib")
     for probe_config in LOG_PROBES:
         shutil.copy2(OUT / probe_config.filename, dest / "lib" / probe_config.filename)
@@ -969,13 +929,7 @@ def main():
         relative = program[len("/annibale"):] if program.startswith("/annibale/") else program
         assert (dest / relative.lstrip("/")).exists(), (
             f"{plist_path.name} runs {program}, which is missing from the helper image")
-    held = set()
-    for text in [air.read_bytes()]:
-        held = set(t for t in AIR_REQUIRED if t.encode() in text)
-    missing = [t for t in AIR_REQUIRED if t not in held]
-    assert not missing, f"the AIR library does not hold {missing}; check build-air.py --check"
-    for name, present in record.get("holds", {}).items():
-        assert present or name not in AIR_REQUIRED, f"build-air.py recorded {name} as absent"
+    # AIR/AnnibaleMetal is not part of this build.
     assert len(INJECT.rstrip("\n ").encode()) < 4095, f"etc/inject.conf is {len(INJECT)} bytes, over 4094"
     (dest / "etc/inject.conf").write_text(INJECT)
     for ext_name, settings in EXT_ENV.items():
@@ -1029,12 +983,11 @@ def main():
     # directory this script filled, and only this one answers what the device will load.
     for name, product in (("/lib/libannibale.dylib", userland), ("/lib/libannibale-vt.dylib", vt),
                           ("/bin/video_encode_test", encode_test),
-                          ("/lib/libannibalemetal.dylib", driver),
                           ("/bin/input26-service", input26), ("/bin/annsh", annsh), ("/bin/orientd", orientd),
                           ("/lib/libannibale-app.dylib", app)):
         assert after[name]["sha256"] == sha(product), \
             f"{name} in root.apfs is not what this pack built"
-    added = ({"/LaunchDaemons/" + name for name in EXTRA_JOBS if name not in JOBS_DROP}
+    added = (({"/LaunchDaemons/" + name for name in EXTRA_JOBS if name not in JOBS_DROP} - set(before))
              | ({"/bin/input26-service", "/bin/annsh", "/bin/orientd", "/bin/video_encode_test"} - set(before)) | ({"/bin/lsprobe"} if PROBE and "/bin/lsprobe" not in before else set())
              | ({"/bin/bluetool", "/bin/bluetoothd"} - set(before) if BLUETOOTH else set()) | ({"/lib/CommCenter"} - set(before) if BB_PATCH_COMM_CENTER else set())
              | (({"/bin/video_decode_test", "/bin/video_player_test", "/bin/video_combined_test", "/bin/metal_reflection_test"} | ({"/share/av-test-4s.mp4"} if (SRC_ROOT / "out/av-test-4s.mp4").is_file() else set())) - set(before))
@@ -1047,9 +1000,7 @@ def main():
              | ({"/lib/libannibale-ax.dylib"} if AX_PROCESSES else set()) | ({"/lib/libannibale-statusbar.dylib"} if STATUSBAR_PROCESSES else set())
              | ({"/lib/libannibale-vt.dylib"} - set(before))
              | {"/LaunchDaemons/" + name for name in rest_added}
-             | ({"/etc/env"} | {"/etc/env/" + name for name in EXT_ENV} if EXT_ENV else set())
-             # build.sh stages the AIR library only when build-air.py had already written it
-             | ({"/lib/libannibaleair.dylib"} - set(before)))
+             | ({"/etc/env"} | {"/etc/env/" + name for name in EXT_ENV} if EXT_ENV else set()))
     assert set(after) - set(before) == added, \
         f"unexpected files: {sorted(set(after) - set(before) - added)}"
     assert set(before) - set(after) == set(), sorted(set(before) - set(after))
@@ -1057,9 +1008,7 @@ def main():
                for n in before if before[n] != after[n]}
     for name in added:
         changes[name] = {"sha256": [None, after[name]["sha256"]]}
-    expected = {"/lib/libannibale-sbmetal-experiment.dylib", "/lib/libannibalemetal.dylib",
-                "/lib/AnnibaleMetal.bundle/AnnibaleMetal",
-                "/lib/libannibaleair.dylib", "/lib/libannibale.dylib", "/lib/libannibale-sb26.dylib",
+    expected = {"/lib/libannibale.dylib", "/lib/libannibale-sb26.dylib",
                 "/lib/libannibale-media.dylib", "/lib/libannibale-vt.dylib", "/lib/libannibale-app.dylib",
                 "/bin/input26-service", "/bin/annsh", "/bin/orientd", "/bin/video_encode_test", "/bin/video_decode_test", "/bin/video_player_test", "/bin/video_combined_test",
                 "/bin/metal_reflection_test", *(["/share", "/share/av-test-4s.mp4"] if (SRC_ROOT / "out/av-test-4s.mp4").is_file() else []),
@@ -1103,11 +1052,7 @@ def main():
     assert plistlib.loads(bodies["/" + JOB]) == job
     cache = plistlib.loads(bodies["/xpc/launchd.plist"])
     assert cache["LaunchDaemons"][CACHE_KEY] == job, "the launchd cache and the job plist disagree"
-    assert job["EnvironmentVariables"]["ANNIBALE_SB_METAL"] == "1"
-    if ICON_METAL:
-        icon_job = plistlib.loads(bodies["/" + ICON_JOB])
-        assert cache["LaunchDaemons"][ICON_CACHE_KEY] == icon_job, "iconservicesagent: cache and plist disagree"
-        assert icon_job["EnvironmentVariables"]["ANNIBALE_SB_METAL"] == "1"
+    # Legacy ANNIBALE_SB_METAL switch is disabled.
     for name in EXTRA_JOBS:
         if name in JOBS_DROP:
             continue
@@ -1122,22 +1067,14 @@ def main():
         else:
             assert extra["RunAtLoad"] is True, name
         assert cache["LaunchDaemons"]["/System/Library/LaunchDaemons/" + name] == extra, name
-    for name, path in [("/lib/libannibale-sbmetal-experiment.dylib", shim),
-                       ("/lib/libannibalemetal.dylib", driver),
-                       ("/lib/libannibaleair.dylib", air),
-                       *[("/bin/" + program.name, program) for program in EXTRA_PROGRAMS],
+    for name, path in [*[("/bin/" + program.name, program) for program in EXTRA_PROGRAMS],
                        *([("/bin/lsprobe", probe)] if PROBE else [])]:
         assert hashlib.sha256(bodies[name]).hexdigest() == sha(path), name
 
-    driver_sha, air_sha = sha(driver), sha(air)
-
     report = {
         "base": str(BASE.relative_to(SRC_ROOT)), "base_root_sha256": protected[str(base_image)],
-        "driver_sha256": driver_sha, "air_sha256": air_sha, "shim_sha256": sha(shim),
-        "air_source_sha256": air_source,
         "userland_sha256": sha(userland), "userland_bytes": userland.stat().st_size,
         "inject_source_sha256": sha(SRC_ROOT / "userland/src/inject/inject.c"),
-        "air_sources": air_sources,
         # Every source this pack read, with its sha256: shim, driver, probe, AIR, and the kernel commit
         # is in `kernel` below. Without this section a round cannot be asked which code it ran.
         "sources": sources,
@@ -1171,9 +1108,7 @@ def main():
         "round_notes": [note.strip() for note in os.environ.get("ROUND_NOTES", "").split(";") if note.strip()],
         "gpu_speed": GPU_SPEED, "dirty_regions": DIRTY_REGIONS,
         "root_sha256": sha(OUT / "root.apfs"), "root_bytes": (OUT / "root.apfs").stat().st_size,
-        "expected_runtime_log": ["annibalemetal[SpringBoard", "annibalemetal[backboardd",
-                                 "sbmetal26: registration completed device=1",
-                                 "MiniIOMobileFramebuffer:", "AnnibaleGPU: submission"],
+        "expected_runtime_log": ["MiniIOMobileFramebuffer:", "AnnibaleGPU: submission"],
         "must_not_appear": ["incompatible architecture", "unrecognized selector",
                             "OS_REASON_COREANIMATION", "nowhere for that store to go"],
         "protected_verified": protected,
@@ -1182,9 +1117,7 @@ def main():
     # reason: its manifest carried no `sources` section, so nothing recorded whether the driver in the
     # image came from the tree that has the dealloc prints. A pack that cannot name its inputs is not
     # written at all, rather than left for somebody to reconstruct later.
-    required = [*SHIM_SOURCES, *DRIVER_SOURCES, *DRIVER_INCLUDES,
-                "userland/src/inject/inject_app_network.inc",
-                "tools/mesa/air/air_metal.c", "tools/mesa/air/air_to_nir.c"]
+    required = ["userland/src/inject/inject_app_network.inc"]
     absent = [name for name in required if not report.get("sources", {}).get(name)]
     if not report.get("sources") or absent:
         raise SystemExit("the manifest would not record the build inputs, missing: "
@@ -1192,8 +1125,7 @@ def main():
                          + f"\n(the kernel commit is {report.get('kernel', {}).get('commit', '?')})")
     (OUT / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({k: report[k] for k in
-                      ["base_root_sha256", "shim_sha256", "driver_sha256", "air_sha256",
-                       "root_sha256", "root_bytes"]}, indent=2))
+                      ["base_root_sha256", "root_sha256", "root_bytes"]}, indent=2))
 
 
 if __name__ == "__main__":

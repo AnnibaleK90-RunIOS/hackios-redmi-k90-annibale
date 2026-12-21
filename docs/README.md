@@ -6,6 +6,7 @@
 
 - [更新日志与升级说明](../CHANGELOG.md)：按版本查看改动、下载发布包，按已安装的版本选择升级步骤。
 - [v0.3.3 发布记录（2026-12-16）](progress/2026-12-16-release-v0.3.3.md)：亮度跳变、PiliPlus 播放和照片墙纸修复，发布包校验与 120 Hz 手势复测。
+- [K90-NewGPU 按 NX789J 四层模型重建 GPU 栈（2026-12-21）](progress/2026-12-21-k90-newgpu-gpu-stack.md)：内核 `0x7c`/`0x7e`/`0x8000` 契约、Turnip 宿主导入与映射修复、RedwoodMetal 系统注册及宿主验证。
 - [内核性能悬浮窗（2026-12-19）](progress/2026-12-19-framebuffer-performance-overlay.md)：内核合成性能监控、横竖屏旋转、运行时开关与真机验收。
 - [issue 29 控制中心录屏修复（2026-12-17）](progress/2026-12-17-issue29-screen-recording.md)：`AVAssetWriter` 调用方与 `mediaplaybackd` 的双边编码器注册，真机录屏验收。
 - [v0.3.2 发布记录（2026-12-14）](progress/2026-12-14-release-v0.3.2.md)：Iris 硬件编码、Mac 原版接收器投屏和发布包校验。

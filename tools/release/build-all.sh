@@ -58,7 +58,7 @@ mesa() {
 	docker run --rm -v "$R":/work -w /work/hackios-xnu-userland hackios-dev:latest bash -c \
 		'PREPARE=1 VERSION=26.2.5 SHA256=794b3d1729075dae7ebd47c7283b7ca0cdb5dec668f7f11cc0a5d82f6138a0a5 REBASE=26 tools/mk-mesa.sh'
 	[ -d "$K/out/ios26-resume/mesa-arm64e" ] || python3 tools/k90auto/setup-mesa-arm64e.py
-	python3 tools/k90auto/build-air.py
+	# python3 tools/k90auto/build-air.py  # AIR/AnnibaleMetal disabled (RedwoodMetal/Turnip only)
 }
 
 package() { AX="" SHARE=1 python3 tools/k90auto/package.py; }
