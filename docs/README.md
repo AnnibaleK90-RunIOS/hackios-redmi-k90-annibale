@@ -6,6 +6,8 @@
 
 - [更新日志与升级说明](../CHANGELOG.md)：按版本查看改动、下载发布包，按已安装的版本选择升级步骤。
 - [v0.3.3 发布记录（2026-12-16）](progress/2026-12-16-release-v0.3.3.md)：亮度跳变、PiliPlus 播放和照片墙纸修复，发布包校验与 120 Hz 手势复测。
+- [K90 Apple ID / iCloud / APNs / App Store 移植（2026-12-21）](progress/2026-12-21-k90-apple-services.md)：NX v76 用户态身份与 FairPlay 接入、阶段开关、APFS FPFS 离线语义与合成凭据导入记录。
+- [NX789J Apple 服务源码来源](../hackios-xnu-userland/userland/src/nx789j/SOURCE.md)：迁入的 Anisette、Store 与 FairPlay 用户态源码来源与改动说明。
 - [内核性能悬浮窗（2026-12-19）](progress/2026-12-19-framebuffer-performance-overlay.md)：内核合成性能监控、横竖屏旋转、运行时开关与真机验收。
 - [issue 29 控制中心录屏修复（2026-12-17）](progress/2026-12-17-issue29-screen-recording.md)：`AVAssetWriter` 调用方与 `mediaplaybackd` 的双边编码器注册，真机录屏验收。
 - [v0.3.2 发布记录（2026-12-14）](progress/2026-12-14-release-v0.3.2.md)：Iris 硬件编码、Mac 原版接收器投屏和发布包校验。
@@ -25,6 +27,7 @@
 - [架构总览](plan/architecture.md)：代码分层、接口与职责。
 - [按 NX789J 方式落地 K90 GPU 栈（2026-12-19）](plan/2026-12-19-gpu-nx789j-align.md)：四层模型、内核/IOKit/Turnip/Metal 契约、步骤与判据。
 - [按 NX789J 方式落地 K90 基带栈（2026-12-19）](plan/2026-12-19-baseband-nx789j-align.md)：MPSS、ABP 通道、QMUX↔QRTR 桥、IPA 数据面与用户态补丁。
+- [按 NX789J v76 移植 Apple ID、App Store 与 iCloud（非 ADP）（2026-12-21）](plan/2026-12-21-apple-services-nx789j-align.md)：用户态身份链、APFS FPFS 语义、APNs 与内核 FairPlay 分页解密的阶段步骤、验收和回滚。
 - [K90 双卡（NX 桥）实现记录（2026-12-21）](analysis/2026-12-21-k90-dualsim-nx789j.md)：卡2 数据、VoLTE、IMS 短信的定位、实现步骤、问题与补丁。
 - [路线图](plan/2026-10-26-roadmap.md)：系统与图形路线选择、约束和验收目标。
 - [11-05 用户确认的方向](plan/2026-11-05-next-work.md)：原始要求与后续结果入口。

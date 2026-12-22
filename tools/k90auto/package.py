@@ -180,6 +180,23 @@ INJECT = (
     "".join(f"/annibale/lib/{p.filename} {' '.join(p.processes)}\n" for p in LOG_PROBES) +
     ("/annibale/lib/libannibale-ax.dylib " + " ".join(AX_PROCESSES) + "\n" if AX_PROCESSES else "") +
     ("/annibale/lib/libannibale-statusbar.dylib " + " ".join(STATUSBAR_PROCESSES) + "\n" if STATUSBAR_PROCESSES else "") + ("/annibale/lib/libannibale-bb.dylib CommCenter\n" if os.environ.get("BB_INJECT", "1") == "1" else ""))
+# Apple services (NX789J v76 port): stage the injected libraries into etc/inject.conf.
+APPLE_SERVICES = int(os.environ.get("APPLE_SERVICES", "0"))
+assert 0 <= APPLE_SERVICES <= 4, "APPLE_SERVICES must be 0..4"
+if APPLE_SERVICES >= 1:
+    names = "Preferences accountsd appleaccountd akd mobileactivationd amsaccountsd amsengagementd storekitd itunesstored jetpackassetd itunescloudd amsondevicestoraged adprivacyd promotedcontentd absd installd installcoordinationd cdpd cloudd cloudphotod dataaccessd calaccessd com.apple.sbd ProtectedCloudKeySyncing ind familycircled passd"
+    if APPLE_SERVICES >= 2:
+        names += " bird"
+    if APPLE_SERVICES >= 3:
+        names += " apsd"
+    if APPLE_SERVICES >= 4:
+        names += " AppStore appstored"
+    INJECT += f"/annibale/lib/libredwood26_store.dylib {names}\n"
+if APPLE_SERVICES >= 2:
+    INJECT += "/annibale/lib/libredwood26_fp.dylib fileproviderd LocalStorageFileProvider\n"
+if APPLE_SERVICES >= 4:
+    INJECT += "/annibale/lib/libredwood26_fp.dylib runningboardd SharingUIService SharingViewService QuickLookUIExtension Preview VoiceMemos com.apple.MobileInstallationHelperService installd installcoordinationd com.apple.DocumentManager.Service\n"
+
 JOBS = "etc/rc.jobs"
 # JOBS_SOURCE=... runs a different touch script than the acceptance one. A diagnostic that has
 # to catch the screen mid-drag needs its own timing, and the acceptance script stays as it is.
